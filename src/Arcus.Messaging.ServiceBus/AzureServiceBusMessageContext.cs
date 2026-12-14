@@ -212,12 +212,16 @@ namespace Arcus.Messaging.ServiceBus
 
             protected override Task RenewMessageLockCoreAsync(CancellationToken cancellationToken)
             {
-                return _receiver.RenewMessageLockAsync(_message, cancellationToken);
+                return _receiver is ServiceBusSessionReceiver sessionReceiver
+                    ? sessionReceiver.RenewSessionLockAsync(cancellationToken)
+                    : _receiver.RenewMessageLockAsync(_message, cancellationToken);
             }
 
             public override DateTimeOffset GetLockedUntil()
             {
-                return _message.LockedUntil;
+                return _receiver is ServiceBusSessionReceiver sessionReceiver
+                    ? sessionReceiver.SessionLockedUntil
+                    : _message.LockedUntil;
             }
         }
 
