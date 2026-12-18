@@ -63,6 +63,12 @@ namespace Arcus.Messaging.Tests.Unit.MessagePump.Fixture
         public Func<int, CancellationToken, Task> OnReceivingBatchAsync { get; set; } = (_, _) => Task.CompletedTask;
 
         /// <summary>
+        /// Gets or sets the hook that simulates renewing a message lock.
+        /// </summary>
+        public Func<ServiceBusReceivedMessage, CancellationToken, Task> OnRenewingMessageLockAsync { get; set; } =
+            (_, _) => throw new InvalidOperationException("Message lock renewal has not been configured.");
+
+        /// <summary>
         /// Gets the flag that indicates whether the message pump disposed this receiver.
         /// </summary>
         public bool IsDisposed { get; private set; }
@@ -140,6 +146,11 @@ namespace Arcus.Messaging.Tests.Unit.MessagePump.Fixture
         {
             _completedMessageIds.Enqueue(message.MessageId);
             return Task.CompletedTask;
+        }
+
+        public override Task RenewMessageLockAsync(ServiceBusReceivedMessage message, CancellationToken cancellationToken = default)
+        {
+            return OnRenewingMessageLockAsync(message, cancellationToken);
         }
 
         public override Task DeadLetterMessageAsync(
