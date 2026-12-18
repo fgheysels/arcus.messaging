@@ -57,18 +57,17 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
                 messageId: "message-id",
                 lockedUntil: initialExpiry.AddMinutes(-1));
             var receiver = new Mock<ServiceBusSessionReceiver>();
-            using var cancellation = new CancellationTokenSource();
             receiver.SetupGet(r => r.SessionLockedUntil).Returns(() => expiry);
-            receiver.Setup(r => r.RenewSessionLockAsync(cancellation.Token))
+            receiver.Setup(r => r.RenewSessionLockAsync(CancellationToken.None))
                     .Callback(() => expiry = renewedExpiry)
                     .Returns(Task.CompletedTask);
             ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver.Object, message);
             var legacyContext = new AzureServiceBusMessageContext(context);
 
             Assert.Equal(initialExpiry, context.SystemProperties.LockedUntil);
-            await context.RenewMessageLockAsync(cancellation.Token);
+            await context.RenewMessageLockAsync(CancellationToken.None);
 
-            receiver.Verify(r => r.RenewSessionLockAsync(cancellation.Token), Times.Once);
+            receiver.Verify(r => r.RenewSessionLockAsync(CancellationToken.None), Times.Once);
             receiver.Verify(r => r.RenewMessageLockAsync(It.IsAny<ServiceBusReceivedMessage>(), It.IsAny<CancellationToken>()), Times.Never);
             Assert.Equal(renewedExpiry, context.SystemProperties.LockedUntil);
             Assert.Equal(renewedExpiry, legacyContext.SystemProperties.LockedUntil);
@@ -104,9 +103,8 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
                 messageId: $"message-id-{Guid.NewGuid()}",
                 lockedUntil: initialExpiry.AddMinutes(-1));
             var receiver = new Mock<ServiceBusSessionReceiver>();
-            using var cancellation = new CancellationTokenSource();
             receiver.SetupGet(r => r.SessionLockedUntil).Returns(() => expiry);
-            receiver.Setup(r => r.RenewSessionLockAsync(cancellation.Token))
+            receiver.Setup(r => r.RenewSessionLockAsync(CancellationToken.None))
                     .Callback(() => expiry = renewedExpiry)
                     .Returns(Task.CompletedTask);
             var eventArgs = new ProcessSessionMessageEventArgs(message, receiver.Object, CancellationToken.None);
@@ -114,9 +112,9 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             var legacyContext = new AzureServiceBusMessageContext(context);
 
             Assert.Equal(initialExpiry, context.SystemProperties.LockedUntil);
-            await context.RenewMessageLockAsync(cancellation.Token);
+            await context.RenewMessageLockAsync(CancellationToken.None);
 
-            receiver.Verify(r => r.RenewSessionLockAsync(cancellation.Token), Times.Once);
+            receiver.Verify(r => r.RenewSessionLockAsync(CancellationToken.None), Times.Once);
             Assert.Equal(renewedExpiry, context.SystemProperties.LockedUntil);
             Assert.Equal(renewedExpiry, legacyContext.SystemProperties.LockedUntil);
 
