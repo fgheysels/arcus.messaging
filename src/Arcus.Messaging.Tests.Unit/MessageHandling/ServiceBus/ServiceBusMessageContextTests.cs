@@ -160,17 +160,27 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
                 messageId: "message-id",
                 lockedUntil: initialExpiry);
-            var receiver = new Mock<ServiceBusReceiver>();
             var expected = new InvalidOperationException("Renewal failed");
-            receiver.Setup(r => r.RenewMessageLockAsync(message, CancellationToken.None))
-                    .ThrowsAsync(expected);
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver.Object, message);
+            ServiceBusReceivedMessage renewedMessage = null;
+            CancellationToken renewalToken = default;
+            var receiver = new StubServiceBusReceiver(() => message)
+            {
+                OnRenewingMessageLockAsync = (receivedMessage, token) =>
+                {
+                    renewedMessage = receivedMessage;
+                    renewalToken = token;
+                    return Task.FromException(expected);
+                }
+            };
+            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
 
             // Act
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.RenewMessageLockAsync(CancellationToken.None));
 
             // Assert
             Assert.Same(expected, exception);
+            Assert.Same(message, renewedMessage);
+            Assert.Equal(CancellationToken.None, renewalToken);
             Assert.Equal(initialExpiry, context.SystemProperties.LockedUntil);
         }
 
