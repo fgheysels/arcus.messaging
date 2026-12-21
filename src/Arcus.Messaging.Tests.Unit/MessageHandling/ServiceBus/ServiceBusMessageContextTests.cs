@@ -20,20 +20,9 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
                 messageId: $"message-id-{Guid.NewGuid()}",
                 lockedUntil: initialExpiry);
-            int renewalCount = 0;
-            ServiceBusReceivedMessage renewedMessage = null;
-            CancellationToken renewalToken = default;
             var receiver = new StubServiceBusReceiver(() => message)
             {
-                OnRenewingMessageLockAsync = (receivedMessage, token) =>
-                {
-                    renewalCount++;
-                    renewedMessage = receivedMessage;
-                    renewalToken = token;
-                    // The SDK stores the lock expiry in this AMQP message annotation.
-                    receivedMessage.GetRawAmqpMessage().MessageAnnotations["x-opt-locked-until"] = renewedExpiry.UtcDateTime;
-                    return Task.CompletedTask;
-                }
+                OnRenewingMessageLockAsync = (_, _) => Task.FromResult(renewedExpiry)
             };
             using var cancellation = new CancellationTokenSource();
 
@@ -49,9 +38,9 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             await context.RenewMessageLockAsync(cancellation.Token);
 
             // Assert
-            Assert.True(renewalCount == 1, $"The message lock should be renewed once, but was renewed {renewalCount} times.");
-            Assert.Same(message, renewedMessage);
-            Assert.Equal(cancellation.Token, renewalToken);
+            Assert.True(receiver.MessageLockRenewalCount == 1, $"The message lock should be renewed once, but was renewed {receiver.MessageLockRenewalCount} times.");
+            Assert.Same(message, receiver.MessageForLockRenewal);
+            Assert.Equal(cancellation.Token, receiver.MessageLockRenewalToken);
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, context.SystemProperties.LockedUntil);
             Assert.Equal(renewedExpiry, legacyContext.SystemProperties.LockedUntil);
@@ -82,7 +71,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Assert
             Assert.True(receiver.SessionRenewalCount == 1, $"The session lock should be renewed once, but was renewed {receiver.SessionRenewalCount} times.");
             Assert.Equal(CancellationToken.None, receiver.SessionRenewalToken);
-            Assert.True(receiver.MessageRenewalCount == 0, $"The message lock should not be renewed for a session receiver, but was renewed {receiver.MessageRenewalCount} times.");
+            Assert.True(receiver.MessageLockRenewalCount == 0, $"The message lock should not be renewed for a session receiver, but was renewed {receiver.MessageLockRenewalCount} times.");
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, renewedLockedUntil);
             Assert.Equal(renewedExpiry, legacyRenewedLockedUntil);
@@ -154,16 +143,9 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
                 messageId: "message-id",
                 lockedUntil: initialExpiry);
             var expected = new InvalidOperationException("Renewal failed");
-            ServiceBusReceivedMessage renewedMessage = null;
-            CancellationToken renewalToken = default;
             var receiver = new StubServiceBusReceiver(() => message)
             {
-                OnRenewingMessageLockAsync = (receivedMessage, token) =>
-                {
-                    renewedMessage = receivedMessage;
-                    renewalToken = token;
-                    return Task.FromException(expected);
-                }
+                OnRenewingMessageLockAsync = (_, _) => Task.FromException<DateTimeOffset>(expected)
             };
             ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
 
@@ -172,8 +154,8 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
 
             // Assert
             Assert.Same(expected, exception);
-            Assert.Same(message, renewedMessage);
-            Assert.Equal(CancellationToken.None, renewalToken);
+            Assert.Same(message, receiver.MessageForLockRenewal);
+            Assert.Equal(CancellationToken.None, receiver.MessageLockRenewalToken);
             Assert.Equal(initialExpiry, context.SystemProperties.LockedUntil);
         }
 

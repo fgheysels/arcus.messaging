@@ -49,7 +49,7 @@ namespace Arcus.Messaging.Tests.Unit.MessagePump.Fixture
         /// <summary>
         /// Gets the number of message lock renewal attempts.
         /// </summary>
-        public int MessageRenewalCount { get; private set; }
+        public int MessageLockRenewalCount { get; private set; }
 
         /// <summary>
         /// Gets or sets the hook that returns the renewed session lock expiry.
@@ -66,7 +66,7 @@ namespace Arcus.Messaging.Tests.Unit.MessagePump.Fixture
 
         public override Task RenewMessageLockAsync(ServiceBusReceivedMessage message, CancellationToken cancellationToken = default)
         {
-            MessageRenewalCount++;
+            MessageLockRenewalCount++;
             throw new InvalidOperationException("Message lock renewal is not supported for session receivers.");
         }
     }

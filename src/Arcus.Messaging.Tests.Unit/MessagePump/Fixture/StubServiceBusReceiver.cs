@@ -63,10 +63,25 @@ namespace Arcus.Messaging.Tests.Unit.MessagePump.Fixture
         public Func<int, CancellationToken, Task> OnReceivingBatchAsync { get; set; } = (_, _) => Task.CompletedTask;
 
         /// <summary>
-        /// Gets or sets the hook that simulates renewing a message lock.
+        /// Gets or sets the hook that returns the renewed message lock expiry.
         /// </summary>
-        public Func<ServiceBusReceivedMessage, CancellationToken, Task> OnRenewingMessageLockAsync { get; set; } =
+        public Func<ServiceBusReceivedMessage, CancellationToken, Task<DateTimeOffset>> OnRenewingMessageLockAsync { get; set; } =
             (_, _) => throw new InvalidOperationException("Message lock renewal has not been configured.");
+
+        /// <summary>
+        /// Gets the number of message lock renewal attempts.
+        /// </summary>
+        public int MessageLockRenewalCount { get; private set; }
+
+        /// <summary>
+        /// Gets the message passed to the most recent message lock renewal.
+        /// </summary>
+        public ServiceBusReceivedMessage MessageForLockRenewal { get; private set; }
+
+        /// <summary>
+        /// Gets the cancellation token passed to the most recent message lock renewal.
+        /// </summary>
+        public CancellationToken MessageLockRenewalToken { get; private set; }
 
         /// <summary>
         /// Gets the flag that indicates whether the message pump disposed this receiver.
@@ -148,9 +163,14 @@ namespace Arcus.Messaging.Tests.Unit.MessagePump.Fixture
             return Task.CompletedTask;
         }
 
-        public override Task RenewMessageLockAsync(ServiceBusReceivedMessage message, CancellationToken cancellationToken = default)
+        public override async Task RenewMessageLockAsync(ServiceBusReceivedMessage message, CancellationToken cancellationToken = default)
         {
-            return OnRenewingMessageLockAsync(message, cancellationToken);
+            MessageLockRenewalCount++;
+            MessageForLockRenewal = message;
+            MessageLockRenewalToken = cancellationToken;
+            DateTimeOffset renewedExpiry = await OnRenewingMessageLockAsync(message, cancellationToken);
+            // The SDK stores the lock expiry in this AMQP message annotation.
+            message.GetRawAmqpMessage().MessageAnnotations["x-opt-locked-until"] = renewedExpiry.UtcDateTime;
         }
 
         public override Task DeadLetterMessageAsync(
