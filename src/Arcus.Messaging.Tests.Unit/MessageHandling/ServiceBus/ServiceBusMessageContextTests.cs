@@ -67,11 +67,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
                 messageId: "message-id",
                 lockedUntil: initialExpiry.AddMinutes(-1));
-            var receiver = new StubServiceBusSessionReceiver
-            {
-                CurrentSessionLockedUntil = initialExpiry,
-                OnRenewingSessionLockAsync = _ => Task.FromResult(renewedExpiry)
-            };
+            var receiver = CreateSessionReceiver(initialExpiry, renewedExpiry);
             ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
             var legacyContext = new AzureServiceBusMessageContext(context);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
@@ -125,11 +121,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
                 messageId: $"message-id-{Guid.NewGuid()}",
                 lockedUntil: initialExpiry.AddMinutes(-1));
-            var receiver = new StubServiceBusSessionReceiver
-            {
-                CurrentSessionLockedUntil = initialExpiry,
-                OnRenewingSessionLockAsync = _ => Task.FromResult(renewedExpiry)
-            };
+            var receiver = CreateSessionReceiver(initialExpiry, renewedExpiry);
             var eventArgs = new ProcessSessionMessageEventArgs(message, receiver, CancellationToken.None);
             ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, eventArgs);
             var legacyContext = new AzureServiceBusMessageContext(context);
@@ -206,6 +198,15 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Assert
             Assert.Same(expected, exception);
             Assert.Equal(initialExpiry, context.SystemProperties.LockedUntil);
+        }
+
+        private static StubServiceBusSessionReceiver CreateSessionReceiver(DateTimeOffset initialExpiry, DateTimeOffset renewedExpiry)
+        {
+            return new StubServiceBusSessionReceiver
+            {
+                CurrentSessionLockedUntil = initialExpiry,
+                OnRenewingSessionLockAsync = _ => Task.FromResult(renewedExpiry)
+            };
         }
     }
 }
