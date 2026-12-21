@@ -49,7 +49,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             await context.RenewMessageLockAsync(cancellation.Token);
 
             // Assert
-            Assert.Equal(1, renewalCount);
+            Assert.True(renewalCount == 1, $"The message lock should be renewed once, but was renewed {renewalCount} times.");
             Assert.Same(message, renewedMessage);
             Assert.Equal(cancellation.Token, renewalToken);
             Assert.Equal(initialExpiry, initialLockedUntil);
@@ -84,9 +84,9 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             var laterLockedUntil = context.SystemProperties.LockedUntil;
 
             // Assert
-            Assert.Equal(1, receiver.SessionRenewalCount);
+            Assert.True(receiver.SessionRenewalCount == 1, $"The session lock should be renewed once, but was renewed {receiver.SessionRenewalCount} times.");
             Assert.Equal(CancellationToken.None, receiver.SessionRenewalToken);
-            Assert.Equal(0, receiver.MessageRenewalCount);
+            Assert.True(receiver.MessageRenewalCount == 0, $"The message lock should not be renewed for a session receiver, but was renewed {receiver.MessageRenewalCount} times.");
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, renewedLockedUntil);
             Assert.Equal(renewedExpiry, legacyRenewedLockedUntil);
@@ -144,7 +144,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             var legacyLaterLockedUntil = legacyContext.SystemProperties.LockedUntil;
 
             // Assert
-            Assert.Equal(1, receiver.SessionRenewalCount);
+            Assert.True(receiver.SessionRenewalCount == 1, $"The session lock should be renewed once, but was renewed {receiver.SessionRenewalCount} times.");
             Assert.Equal(CancellationToken.None, receiver.SessionRenewalToken);
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, renewedLockedUntil);
