@@ -5,7 +5,6 @@ using Arcus.Messaging.Abstractions.ServiceBus;
 using Arcus.Messaging.ServiceBus;
 using Arcus.Messaging.Tests.Unit.MessagePump.Fixture;
 using Azure.Messaging.ServiceBus;
-using Moq;
 using Xunit;
 
 namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
@@ -63,18 +62,17 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
-            DateTimeOffset expiry = initialExpiry;
             DateTimeOffset renewedExpiry = initialExpiry.AddMinutes(1);
             DateTimeOffset laterExpiry = renewedExpiry.AddMinutes(1);
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
                 messageId: "message-id",
                 lockedUntil: initialExpiry.AddMinutes(-1));
-            var receiver = new Mock<ServiceBusSessionReceiver>();
-            receiver.SetupGet(r => r.SessionLockedUntil).Returns(() => expiry);
-            receiver.Setup(r => r.RenewSessionLockAsync(CancellationToken.None))
-                    .Callback(() => expiry = renewedExpiry)
-                    .Returns(Task.CompletedTask);
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver.Object, message);
+            var receiver = new StubServiceBusSessionReceiver
+            {
+                CurrentSessionLockedUntil = initialExpiry,
+                OnRenewingSessionLockAsync = _ => Task.FromResult(renewedExpiry)
+            };
+            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
             var legacyContext = new AzureServiceBusMessageContext(context);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
 
@@ -82,12 +80,13 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             await context.RenewMessageLockAsync(CancellationToken.None);
             var renewedLockedUntil = context.SystemProperties.LockedUntil;
             var legacyRenewedLockedUntil = legacyContext.SystemProperties.LockedUntil;
-            expiry = laterExpiry;
+            receiver.CurrentSessionLockedUntil = laterExpiry;
             var laterLockedUntil = context.SystemProperties.LockedUntil;
 
             // Assert
-            receiver.Verify(r => r.RenewSessionLockAsync(CancellationToken.None), Times.Once);
-            receiver.Verify(r => r.RenewMessageLockAsync(It.IsAny<ServiceBusReceivedMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+            Assert.Equal(1, receiver.SessionRenewalCount);
+            Assert.Equal(CancellationToken.None, receiver.SessionRenewalToken);
+            Assert.Equal(0, receiver.MessageRenewalCount);
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, renewedLockedUntil);
             Assert.Equal(renewedExpiry, legacyRenewedLockedUntil);
@@ -100,11 +99,13 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(messageId: "message-id");
-            var receiver = new Mock<ServiceBusSessionReceiver>();
-            receiver.SetupGet(r => r.SessionLockedUntil).Returns(initialExpiry);
             var expected = new InvalidOperationException("Session renewal failed");
-            receiver.Setup(r => r.RenewSessionLockAsync(CancellationToken.None)).ThrowsAsync(expected);
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver.Object, message);
+            var receiver = new StubServiceBusSessionReceiver
+            {
+                CurrentSessionLockedUntil = initialExpiry,
+                OnRenewingSessionLockAsync = _ => Task.FromException<DateTimeOffset>(expected)
+            };
+            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
 
             // Act
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.RenewMessageLockAsync(CancellationToken.None));
@@ -119,18 +120,17 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
-            DateTimeOffset expiry = initialExpiry;
             DateTimeOffset renewedExpiry = initialExpiry.AddMinutes(1);
             DateTimeOffset laterExpiry = renewedExpiry.AddMinutes(1);
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
                 messageId: $"message-id-{Guid.NewGuid()}",
                 lockedUntil: initialExpiry.AddMinutes(-1));
-            var receiver = new Mock<ServiceBusSessionReceiver>();
-            receiver.SetupGet(r => r.SessionLockedUntil).Returns(() => expiry);
-            receiver.Setup(r => r.RenewSessionLockAsync(CancellationToken.None))
-                    .Callback(() => expiry = renewedExpiry)
-                    .Returns(Task.CompletedTask);
-            var eventArgs = new ProcessSessionMessageEventArgs(message, receiver.Object, CancellationToken.None);
+            var receiver = new StubServiceBusSessionReceiver
+            {
+                CurrentSessionLockedUntil = initialExpiry,
+                OnRenewingSessionLockAsync = _ => Task.FromResult(renewedExpiry)
+            };
+            var eventArgs = new ProcessSessionMessageEventArgs(message, receiver, CancellationToken.None);
             ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, eventArgs);
             var legacyContext = new AzureServiceBusMessageContext(context);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
@@ -139,12 +139,13 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             await context.RenewMessageLockAsync(CancellationToken.None);
             var renewedLockedUntil = context.SystemProperties.LockedUntil;
             var legacyRenewedLockedUntil = legacyContext.SystemProperties.LockedUntil;
-            expiry = laterExpiry;
+            receiver.CurrentSessionLockedUntil = laterExpiry;
             var laterLockedUntil = context.SystemProperties.LockedUntil;
             var legacyLaterLockedUntil = legacyContext.SystemProperties.LockedUntil;
 
             // Assert
-            receiver.Verify(r => r.RenewSessionLockAsync(CancellationToken.None), Times.Once);
+            Assert.Equal(1, receiver.SessionRenewalCount);
+            Assert.Equal(CancellationToken.None, receiver.SessionRenewalToken);
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, renewedLockedUntil);
             Assert.Equal(renewedExpiry, legacyRenewedLockedUntil);
@@ -190,11 +191,13 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(messageId: "message-id");
-            var receiver = new Mock<ServiceBusSessionReceiver>();
-            receiver.SetupGet(r => r.SessionLockedUntil).Returns(initialExpiry);
             var expected = new InvalidOperationException("Session renewal failed");
-            receiver.Setup(r => r.RenewSessionLockAsync(CancellationToken.None)).ThrowsAsync(expected);
-            var eventArgs = new ProcessSessionMessageEventArgs(message, receiver.Object, CancellationToken.None);
+            var receiver = new StubServiceBusSessionReceiver
+            {
+                CurrentSessionLockedUntil = initialExpiry,
+                OnRenewingSessionLockAsync = _ => Task.FromException<DateTimeOffset>(expected)
+            };
+            var eventArgs = new ProcessSessionMessageEventArgs(message, receiver, CancellationToken.None);
             ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, eventArgs);
 
             // Act
