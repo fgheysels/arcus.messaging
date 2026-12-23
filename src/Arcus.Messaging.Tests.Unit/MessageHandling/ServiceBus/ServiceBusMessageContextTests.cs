@@ -45,7 +45,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         }
 
         [Fact]
-        public async Task RenewMessageLock_WithSessionReceiver_TracksSessionExpiry()
+        public async Task RenewMessageLock_ViaSessionReceiver_TracksSessionExpiry()
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
@@ -74,7 +74,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         }
 
         [Fact]
-        public async Task RenewMessageLock_WhenSessionReceiverRenewalFails_PropagatesErrorAndKeepsExpiry()
+        public async Task RenewMessageLock_ViaSessionReceiverWhenRenewalFails_PropagatesErrorAndKeepsExpiry()
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
@@ -96,7 +96,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         }
 
         [Fact]
-        public async Task RenewMessageLock_WithSession_TracksSessionExpiry()
+        public async Task RenewMessageLock_ViaSessionEventArgs_TracksSessionExpiry()
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
@@ -150,7 +150,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         }
 
         [Fact]
-        public async Task RenewMessageLock_WhenSessionRenewalFails_PropagatesErrorAndKeepsExpiry()
+        public async Task RenewMessageLock_ViaSessionEventArgsWhenRenewalFails_PropagatesErrorAndKeepsExpiry()
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
