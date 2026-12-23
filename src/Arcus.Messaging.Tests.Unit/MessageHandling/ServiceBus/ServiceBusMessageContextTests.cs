@@ -31,7 +31,6 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
                 ServiceBusEntityType.Queue,
                 receiver,
                 message);
-            var legacyContext = new AzureServiceBusMessageContext(context);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
 
             // Act
@@ -43,7 +42,6 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             Assert.Equal(cancellation.Token, receiver.MessageLockRenewalToken);
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, context.SystemProperties.LockedUntil);
-            Assert.Equal(renewedExpiry, legacyContext.SystemProperties.LockedUntil);
         }
 
         [Fact]
@@ -58,13 +56,11 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
                 lockedUntil: initialExpiry.AddMinutes(-1));
             var receiver = CreateSessionReceiver(initialExpiry, renewedExpiry);
             ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
-            var legacyContext = new AzureServiceBusMessageContext(context);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
 
             // Act
             await context.RenewMessageLockAsync(CancellationToken.None);
             var renewedLockedUntil = context.SystemProperties.LockedUntil;
-            var legacyRenewedLockedUntil = legacyContext.SystemProperties.LockedUntil;
             receiver.CurrentSessionLockedUntil = laterExpiry;
             var laterLockedUntil = context.SystemProperties.LockedUntil;
 
@@ -74,7 +70,6 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             Assert.True(receiver.MessageLockRenewalCount == 0, $"The message lock should not be renewed for a session receiver, but was renewed {receiver.MessageLockRenewalCount} times.");
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, renewedLockedUntil);
-            Assert.Equal(renewedExpiry, legacyRenewedLockedUntil);
             Assert.Equal(laterExpiry, laterLockedUntil);
         }
 
@@ -113,25 +108,20 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             var receiver = CreateSessionReceiver(initialExpiry, renewedExpiry);
             var eventArgs = new ProcessSessionMessageEventArgs(message, receiver, CancellationToken.None);
             ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, eventArgs);
-            var legacyContext = new AzureServiceBusMessageContext(context);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
 
             // Act
             await context.RenewMessageLockAsync(CancellationToken.None);
             var renewedLockedUntil = context.SystemProperties.LockedUntil;
-            var legacyRenewedLockedUntil = legacyContext.SystemProperties.LockedUntil;
             receiver.CurrentSessionLockedUntil = laterExpiry;
             var laterLockedUntil = context.SystemProperties.LockedUntil;
-            var legacyLaterLockedUntil = legacyContext.SystemProperties.LockedUntil;
 
             // Assert
             Assert.True(receiver.SessionRenewalCount == 1, $"The session lock should be renewed once, but was renewed {receiver.SessionRenewalCount} times.");
             Assert.Equal(CancellationToken.None, receiver.SessionRenewalToken);
             Assert.Equal(initialExpiry, initialLockedUntil);
             Assert.Equal(renewedExpiry, renewedLockedUntil);
-            Assert.Equal(renewedExpiry, legacyRenewedLockedUntil);
             Assert.Equal(laterExpiry, laterLockedUntil);
-            Assert.Equal(laterExpiry, legacyLaterLockedUntil);
         }
 
         [Fact]
