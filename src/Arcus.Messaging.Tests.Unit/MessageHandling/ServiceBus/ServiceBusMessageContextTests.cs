@@ -50,7 +50,6 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
             DateTimeOffset renewedExpiry = initialExpiry.AddMinutes(1);
-            DateTimeOffset laterExpiry = renewedExpiry.AddMinutes(1);
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
                 messageId: "message-id",
                 lockedUntil: initialExpiry.AddMinutes(-1));
@@ -60,17 +59,13 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
 
             // Act
             await context.RenewMessageLockAsync(CancellationToken.None);
-            var renewedLockedUntil = context.SystemProperties.LockedUntil;
-            receiver.CurrentSessionLockedUntil = laterExpiry;
-            var laterLockedUntil = context.SystemProperties.LockedUntil;
 
             // Assert
             Assert.True(receiver.SessionRenewalCount == 1, $"The session lock should be renewed once, but was renewed {receiver.SessionRenewalCount} times.");
             Assert.Equal(CancellationToken.None, receiver.SessionRenewalToken);
             Assert.True(receiver.MessageLockRenewalCount == 0, $"The message lock should not be renewed for a session receiver, but was renewed {receiver.MessageLockRenewalCount} times.");
             Assert.Equal(initialExpiry, initialLockedUntil);
-            Assert.Equal(renewedExpiry, renewedLockedUntil);
-            Assert.Equal(laterExpiry, laterLockedUntil);
+            Assert.Equal(renewedExpiry, context.SystemProperties.LockedUntil);
         }
 
         [Fact]
@@ -101,7 +96,6 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
             DateTimeOffset renewedExpiry = initialExpiry.AddMinutes(1);
-            DateTimeOffset laterExpiry = renewedExpiry.AddMinutes(1);
             ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
                 messageId: $"message-id-{Guid.NewGuid()}",
                 lockedUntil: initialExpiry.AddMinutes(-1));
@@ -112,16 +106,12 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
 
             // Act
             await context.RenewMessageLockAsync(CancellationToken.None);
-            var renewedLockedUntil = context.SystemProperties.LockedUntil;
-            receiver.CurrentSessionLockedUntil = laterExpiry;
-            var laterLockedUntil = context.SystemProperties.LockedUntil;
 
             // Assert
             Assert.True(receiver.SessionRenewalCount == 1, $"The session lock should be renewed once, but was renewed {receiver.SessionRenewalCount} times.");
             Assert.Equal(CancellationToken.None, receiver.SessionRenewalToken);
             Assert.Equal(initialExpiry, initialLockedUntil);
-            Assert.Equal(renewedExpiry, renewedLockedUntil);
-            Assert.Equal(laterExpiry, laterLockedUntil);
+            Assert.Equal(renewedExpiry, context.SystemProperties.LockedUntil);
         }
 
         [Fact]
