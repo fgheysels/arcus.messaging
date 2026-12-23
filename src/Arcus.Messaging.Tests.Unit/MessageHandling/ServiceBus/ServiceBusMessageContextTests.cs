@@ -5,32 +5,28 @@ using Arcus.Messaging.Abstractions.ServiceBus;
 using Arcus.Messaging.ServiceBus;
 using Arcus.Messaging.Tests.Unit.MessagePump.Fixture;
 using Azure.Messaging.ServiceBus;
+using Bogus;
 using Xunit;
 
 namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
 {
     public class ServiceBusMessageContextTests
     {
+        private static readonly Faker Bogus = new();
+
         [Fact]
         public async Task RenewMessageLock_WithReceiver_RenewsReceivedMessageLock()
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
             DateTimeOffset renewedExpiry = initialExpiry.AddMinutes(1);
-            ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
-                messageId: $"message-id-{Guid.NewGuid()}",
-                lockedUntil: initialExpiry);
+            ServiceBusReceivedMessage message = CreateMessage(lockedUntil: initialExpiry);
             var receiver = new StubServiceBusReceiver(() => message)
             {
                 OnRenewingMessageLockAsync = (_, _) => Task.FromResult(renewedExpiry)
             };
             using var cancellation = new CancellationTokenSource();
-
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create(
-                $"job-id-{Guid.NewGuid()}",
-                ServiceBusEntityType.Queue,
-                receiver,
-                message);
+            ServiceBusMessageContext context = CreateContext(receiver, message);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
 
             // Act
@@ -50,11 +46,9 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
             DateTimeOffset renewedExpiry = initialExpiry.AddMinutes(1);
-            ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
-                messageId: "message-id",
-                lockedUntil: initialExpiry.AddMinutes(-1));
+            ServiceBusReceivedMessage message = CreateMessage(lockedUntil: initialExpiry.AddMinutes(-1));
             var receiver = CreateSessionReceiver(initialExpiry, renewedExpiry);
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
+            ServiceBusMessageContext context = CreateContext(receiver, message);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
 
             // Act
@@ -73,14 +67,14 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
-            ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(messageId: "message-id");
+            ServiceBusReceivedMessage message = CreateMessage();
             var expected = new InvalidOperationException("Session renewal failed");
             var receiver = new StubServiceBusSessionReceiver
             {
                 CurrentSessionLockedUntil = initialExpiry,
                 OnRenewingSessionLockAsync = _ => Task.FromException<DateTimeOffset>(expected)
             };
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
+            ServiceBusMessageContext context = CreateContext(receiver, message);
 
             // Act
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.RenewMessageLockAsync(CancellationToken.None));
@@ -96,12 +90,10 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
             DateTimeOffset renewedExpiry = initialExpiry.AddMinutes(1);
-            ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
-                messageId: $"message-id-{Guid.NewGuid()}",
-                lockedUntil: initialExpiry.AddMinutes(-1));
+            ServiceBusReceivedMessage message = CreateMessage(lockedUntil: initialExpiry.AddMinutes(-1));
             var receiver = CreateSessionReceiver(initialExpiry, renewedExpiry);
             var eventArgs = new ProcessSessionMessageEventArgs(message, receiver, CancellationToken.None);
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, eventArgs);
+            ServiceBusMessageContext context = CreateContext(eventArgs);
             var initialLockedUntil = context.SystemProperties.LockedUntil;
 
             // Act
@@ -119,15 +111,13 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
-            ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(
-                messageId: "message-id",
-                lockedUntil: initialExpiry);
+            ServiceBusReceivedMessage message = CreateMessage(lockedUntil: initialExpiry);
             var expected = new InvalidOperationException("Renewal failed");
             var receiver = new StubServiceBusReceiver(() => message)
             {
                 OnRenewingMessageLockAsync = (_, _) => Task.FromException<DateTimeOffset>(expected)
             };
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, receiver, message);
+            ServiceBusMessageContext context = CreateContext(receiver, message);
 
             // Act
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.RenewMessageLockAsync(CancellationToken.None));
@@ -144,7 +134,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
         {
             // Arrange
             DateTimeOffset initialExpiry = DateTimeOffset.UtcNow;
-            ServiceBusReceivedMessage message = ServiceBusModelFactory.ServiceBusReceivedMessage(messageId: "message-id");
+            ServiceBusReceivedMessage message = CreateMessage();
             var expected = new InvalidOperationException("Session renewal failed");
             var receiver = new StubServiceBusSessionReceiver
             {
@@ -152,7 +142,7 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
                 OnRenewingSessionLockAsync = _ => Task.FromException<DateTimeOffset>(expected)
             };
             var eventArgs = new ProcessSessionMessageEventArgs(message, receiver, CancellationToken.None);
-            ServiceBusMessageContext context = ServiceBusMessageContext.Create("job-id", ServiceBusEntityType.Queue, eventArgs);
+            ServiceBusMessageContext context = CreateContext(eventArgs);
 
             // Act
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.RenewMessageLockAsync(CancellationToken.None));
@@ -160,6 +150,23 @@ namespace Arcus.Messaging.Tests.Unit.MessageHandling.ServiceBus
             // Assert
             Assert.Same(expected, exception);
             Assert.Equal(initialExpiry, context.SystemProperties.LockedUntil);
+        }
+
+        private static ServiceBusReceivedMessage CreateMessage(DateTimeOffset lockedUntil = default)
+        {
+            return ServiceBusModelFactory.ServiceBusReceivedMessage(
+                messageId: Bogus.Random.Guid().ToString(),
+                lockedUntil: lockedUntil);
+        }
+
+        private static ServiceBusMessageContext CreateContext(ServiceBusReceiver receiver, ServiceBusReceivedMessage message)
+        {
+            return ServiceBusMessageContext.Create(Bogus.Random.Guid().ToString(), Bogus.PickRandom<ServiceBusEntityType>(), receiver, message);
+        }
+
+        private static ServiceBusMessageContext CreateContext(ProcessSessionMessageEventArgs eventArgs)
+        {
+            return ServiceBusMessageContext.Create(Bogus.Random.Guid().ToString(), Bogus.PickRandom<ServiceBusEntityType>(), eventArgs);
         }
 
         private static StubServiceBusSessionReceiver CreateSessionReceiver(DateTimeOffset initialExpiry, DateTimeOffset renewedExpiry)
