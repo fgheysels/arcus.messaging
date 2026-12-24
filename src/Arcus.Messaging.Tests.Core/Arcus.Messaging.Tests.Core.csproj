@@ -14,6 +14,8 @@
     <PackageReference Include="xunit.v3.assert" Version="3.*" />
     <!-- Pinned to override the vulnerable transitive version (CVE-2026-84008, CVE-2026-70162) - can be removed once Microsoft.Data.SqlClient references a newer version of this dependency. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <!-- Pinned to override the vulnerable transitive version (CVE-2026-128145) - can be removed once System.Security.Cryptography.Pkcs references a newer version of this dependency. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

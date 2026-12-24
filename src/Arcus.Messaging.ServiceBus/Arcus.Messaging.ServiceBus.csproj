@@ -38,7 +38,9 @@
   <ItemGroup>
     <PackageReference Include="Azure.Identity" Version="[1.*,2.0.0)" />
     <PackageReference Include="Azure.Messaging.ServiceBus" Version="[7.*,8.0.0)" />
-    <PackageReference Include="System.Text.Json" Version="11.0.1" />
+    <!-- Pinned to override the vulnerable transitive version (CVE-2026-128145, CVE-2026-136570).
+         Stays on 10.x because System.Text.Json 11 breaks .NET 8 consumers (e.g. the .NET 8 test host) - can be upgraded once .NET 8 support is removed. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
